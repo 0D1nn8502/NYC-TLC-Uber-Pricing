@@ -1,0 +1,16 @@
+# trip data is too large for git; rebuild with exploration_helper.build_sample
+data/raw/
+data/sample/
+*.tmp
+
+# personal scratch work and exported pages
+exploration.ipynb
+nyc_taxi_zones.html
+share/
+
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
+
+# reference picture from my notes, not used by the notebooks
+images/
