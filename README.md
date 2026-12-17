@@ -1,6 +1,6 @@
 # NYC taxi and Uber trips: trip types, tipping and peak pricing
 
-An analysis of public NYC Taxi & Limousine Commission (TLC) trip records from January 2024 to 2026, in three notebooks. The main question is **when do Uber rides cost more than usual, and why?** The trip data doesn't record surge pricing, so I built a way to measure it from the fares, then used it to study storms, holidays and big events.
+An analysis of public NYC Taxi & Limousine Commission (TLC) trip records from January 2024 to 2026, in three notebooks. What I set out to answer was **when do Uber rides cost more than usual, and why?**. Does a **usual** even exist? The trip data doesn't record surge pricing, so I built a way to measure it from the fares, then used it to study storms, holidays and big events.
 
 ## The notebooks
 
@@ -14,7 +14,7 @@ Read them in that order of interest. The peak-pricing notebook is Part 1 of the 
 
 ## Approach
 
-**Measuring peak pricing without surge data.** Each trip's fare is compared with the *usual* fare for a trip of the same distance and duration: the median fare in the quiet hours (Tue–Thu, 10:00–14:59) of the same month. A trip that costs **1.5× or more** its usual fare is called *peak-priced*. In a normal hour about 8–10% of trips are.
+**Measuring peak pricing without surge data.** Each trip's **usual fare** is defined by: the median fare for a trip of that duration and distance in the quiet hours (Tue–Thu, 10:00–14:59) of the same month. A trip that costs **1.5× or more** its usual fare is called *peak-priced*. In a normal hour about 8–10% of trips are.
 
 **Comparing events with ordinary weeks.** This is a simple *event study*. Each storm, holiday or event is compared with the same hours (same weekday, same time, same pickup zones) in the weeks around it, so time of day, day of the week and season are held fixed.
 
@@ -30,7 +30,7 @@ Read them in that order of interest. The peak-pricing notebook is Part 1 of the 
 1. **The biggest spikes come from bad weather and a few big nights.** Of the 30 largest spikes, 15 were weather (snowstorms, deep freezes, rain at rush hour) and 8 were calendar nights (New Year's Eve, the Super Bowl, Halloween, SantaCon). The worst hour was the morning after the January 2026 snowstorm: 84% of trips peak-priced, against 12% on a normal Monday morning.
 2. **Weather raises prices most when the city is already busy.** In busy hours, snow adds about 10 percentage points of peak-priced trips, deep cold about 5 and rain about 4. Quiet-hour rain changes little, and heat doesn't raise prices at all.
 3. **Venue exits and the biggest nights spike sharply, but not every famous event does.** At venue exits (Governors Ball, US Open, World Series, Marathon, Times Square at midnight), 39–75% of pickups were peak-priced. Christmas Eve had *fewer* high prices than a normal evening, and the July 4th fireworks were no clearer than ordinary July evenings.
-4. **Prices follow the wait, not the crowd.** Hours with many more trips but normal waits saw almost no price rise. Hours where riders waited a minute or more longer saw a clear rise, and 98% of spike hours had longer waits. At events, prices rise in the same hour the waits start and fall back as soon as the rush is over.
+4. **Prices follow waiting time, not high demand.** Hours with many more trips but normal waits saw almost no price rise. Hours where riders waited a minute or more longer saw a clear rise, and 98% of spike hours had longer waits. At events, prices rise in the same hour the waits start and fall back as soon as the rush is over.
 5. **Who keeps the extra money depends on the event.** At venue exits Uber kept a bigger cut of the fare (about 30–38%, against 16–28% normally). On New Year's Eve and the Super Bowl, drivers got the larger share of the rise. In bad weather the split hardly changed.
 
 **Taxi trip types and tipping**
@@ -39,14 +39,14 @@ Read them in that order of interest. The peak-pricing notebook is Part 1 of the 
 
 ## Limits
 
-- The fare ratios are my estimate, not Uber's actual surge multipliers, which the data doesn't include.
+- The fare ratios are only my estimate, the data does not have anything about Uber's actual surge multipliers.
 - The data doesn't say which ride type (UberX, XL, Black) a trip was.
 - The results are patterns in historical data, not a controlled experiment.
 - Event dates and times were written into the code by hand and checked against news reports and official schedules (linked in the notebook).
 
 ## Next: forecasting price spikes
 
-The next step is a predictive model: **can tomorrow's peak-pricing hours be forecast today?** Rider waits drive prices, but waits are only known on the night. Weather forecasts and the calendar are known a day ahead.
+The next step is a predictive model to answer: **can tomorrow's peak-pricing hours be forecast today?** Rider waits drive prices, but waits are only known on the night. Weather forecasts and the calendar are known a day ahead.
 
 The plan:
 - **Target:** whether an hour will be a spike hour (15+ points more peak-priced trips than normal), city-wide and later per area.
