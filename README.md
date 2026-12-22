@@ -2,6 +2,8 @@
 
 An analysis of public NYC Taxi & Limousine Commission (TLC) trip records from January 2024 to 2026, in three notebooks. What I set out to answer was **when do Uber rides cost more than usual, and why?**. Does a **usual** even exist? The trip data doesn't record surge pricing, so I built a measure of unusually high fares, a possible sign of surge, from the fares themselves, then used it to study storms, holidays and big events.
 
+**Read the notebooks online, with charts:** https://0d1nn8502.github.io/NYC-TLC-Uber-Pricing/
+
 ## The notebooks
 
 | Notebook | Question | Data |
@@ -21,7 +23,7 @@ Read them in that order of interest. The high-fare notebook (hvfhv_peak_pricing)
 **Comparing events with ordinary weeks.** This is a simple *event study*. Each storm, holiday or event is compared with the same hours (same weekday, same time, same pickup zones) 1–5 weeks before and after, so time of day, day of the week and season are held fixed. The event itself is never part of its own normal.
 
 **Checking the results aren't flukes.** The data is a 5% sample, so I added two checks:
-- a margin of error for every event, worked out the way polls report theirs
+- a margin of error for every event, from resampling whole nights or hours rather than single trips (trips on the same night move together, so the simple poll formula would be about 5 times too narrow), plus a range for the event-minus-normal gap that includes the normal's own uncertainty
 - a *placebo test* ("fake event" test): the same calculation run on the same hours in every other week of the 32 months. An event only counts if it stands well outside what ordinary weeks show.
 
 **Avoiding a hand-picked story.** The biggest high-fare spikes were first found from the trip data alone, with no list of events, ranked by how far above normal they went, and only labelled afterwards with possible explanations. Events that showed nothing are kept in the results.
@@ -48,7 +50,7 @@ Read them in that order of interest. The high-fare notebook (hvfhv_peak_pricing)
 - Fare minus driver pay isn't Uber's profit or commission. Driver pay may include bonuses, and Uber's costs aren't in the data.
 - The data doesn't say which ride type (UberX, XL, Black) a trip was.
 - The results are patterns in historical data, not a controlled experiment.
-- The margins of error treat trips as independent, which trips on the same night aren't, so the true ranges are somewhat wider. With 37 events tested, one or two borderline results could be luck.
+- For single-night events the error ranges resample hours, which are still somewhat linked, so those ranges are a little narrow; the fake-event test is the main evidence there. With 37 events tested, one or two borderline results could be luck.
 - Event dates and times were written into the code by hand and checked against news reports and official schedules (linked in the notebook).
 
 ## Next: forecasting price spikes
@@ -83,6 +85,13 @@ Then build the 5% samples, one month at a time if the TLC site starts refusing d
 import exploration_helper as eh
 eh.build_sample("HIGH_VOLUME_FOR_HIRE", [2024, 2025, 2026], range(1, 13))
 eh.build_sample("YELLOW", [2024, 2025, 2026], range(1, 13))
+```
+
+To update the online versions, export the notebooks to `docs/` and push:
+
+```bash
+jupyter nbconvert --to html --output-dir docs uber_demand_shocks.ipynb hvfhv_peak_pricing.ipynb taxi_trip_types_and_tipping.ipynb
+sed -i '' -E 's/(hvfhv_peak_pricing|taxi_trip_types_and_tipping|uber_demand_shocks)\.ipynb/\1.html/g' docs/*.html
 ```
 
 `exploration_helper.py` holds the shared code for loading trips, taxi zones, cleaning rules and a few exploration charts.
