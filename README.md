@@ -18,7 +18,7 @@ Read them in that order of interest. The high-fare notebook (hvfhv_peak_pricing)
 
 **Measuring high fares without surge data.** Each trip's **usual fare** is defined by: the median fare for a trip of that duration and distance in the quiet hours (Tue–Thu, 10:00–14:59) of the same month. A trip that costs **1.5× or more** its usual fare is called a *high-fare trip*. In a normal hour about 8–10% of trips are. A high fare is a possible sign of surge pricing, not proof: the data has no surge multiplier or ride type.
 
-**Testing the measure.** The usual fare was tried on quiet weeks it hadn't been built from (typical ratio 0.97–1.03), with cut-offs from 1.3× to 2×, with bigger bands, and with separate usual fares for Manhattan and airport trips. The headline share of high fares moves with these choices, but the pattern and the main results don't. Most high fares (about 80%) are Manhattan pickups.
+**Testing the measure.** The usual fare was tried on quiet weeks it hadn't been built from (typical ratio 0.98–1.02), with cut-offs from 1.3× to 2×, with bigger bands, and with separate usual fares for Manhattan and airport trips. The headline share of high fares moves with these choices, but the pattern and the main results don't. Most high fares (about 80%) are Manhattan pickups.
 
 **Comparing events with ordinary weeks.** This is a simple *event study*. Each storm, holiday or event is compared with the same hours (same weekday, same time, same pickup zones) 1–5 weeks before and after, so time of day, day of the week and season are held fixed. The event itself is never part of its own normal.
 
@@ -40,8 +40,9 @@ Read them in that order of interest. The high-fare notebook (hvfhv_peak_pricing)
 5. **How much of the fare reaches the driver depends on the event.** "Uber's observed share" here is fare minus driver pay, as a share of the fare: not Uber's profit or exact commission. At venue exits it grew (about 30–38%, against 16–28% normally). On New Year's Eve and most Super Bowls, drivers got the larger share of the rise. In bad weather the split hardly changed. Across all high-fare trips, though, the observed share is much bigger: in every year since 2024 it was about 42% on fares priced 1.5× or more, against about 22% at the usual price, and about 43% against 25% when comparing only trips of the same distance and duration.
 
 **Taxi trip types and tipping**
-- Yellow taxi trips fall into six recognisable types: four kinds of short trip by time of day and two kinds of long airport-style trip. Long trips are about 1 in 5 trips but 40% of the money.
+- Yellow taxi trips fall into six useful types: four kinds of short trip by time of day and two kinds of long airport-style trip. Long trips are about 1 in 5 trips but 40% of what passengers paid. Five or seven groups fit about as well, so six is a choice, and trips drift slowly away from the groups as long trips get shorter.
 - How much people tip barely depends on the trip. For more than half of card tippers the tip is exactly 20% of the bill, the first suggested amount on the screen (the data can't show whether they tapped it or typed it). Among riders who tipped, the average is 18–19% for every trip type. Cash tips aren't recorded.
+- The no-tip rate rose from 5.6% to 8.8% of card trips (2024 to 2026), but mostly because of one growing kind of trip (rate code 99, "unknown") that never records a tip. Without it, the rise is from 4.2% to 4.9%.
 
 ## Limits
 
@@ -94,4 +95,4 @@ jupyter nbconvert --to html --output-dir docs uber_demand_shocks.ipynb hvfhv_pea
 sed -i '' -E 's/(hvfhv_peak_pricing|taxi_trip_types_and_tipping|uber_demand_shocks)\.ipynb/\1.html/g' docs/*.html
 ```
 
-`exploration_helper.py` holds the shared code for loading trips, taxi zones, cleaning rules and a few exploration charts.
+`exploration_helper.py` holds the shared code for loading trips, a data quality report, taxi zones, cleaning rules and a few exploration charts. `load_trips` stops with an error if a requested month has no file, and `data_quality_report` lists every expected month with its trip count, duplicates, out-of-order timestamps, missing values and how many trips cleaning removes.

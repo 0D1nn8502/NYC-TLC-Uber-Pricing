@@ -4,9 +4,10 @@ Used by the notebooks in this folder as `import exploration_helper as eh`.
 
 Sections:
     1. Downloading and loading trips
-    2. Taxi zones
-    3. Cleaning rules
-    4. Exploring demand
+    2. Data quality report
+    3. Taxi zones
+    4. Cleaning rules
+    5. Exploring demand
 """
 
 import urllib.request
@@ -26,11 +27,10 @@ ZONES_PATH = HERE / "data" / "nyc_taxi_zones.geojson"
 
 BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
 
-TaxiType = Literal["YELLOW", "GREEN", "HIGH_VOLUME_FOR_HIRE"]
+TaxiType = Literal["YELLOW", "HIGH_VOLUME_FOR_HIRE"]
 
 FILE_PREFIX = {
     "YELLOW": "yellow_tripdata",
-    "GREEN": "green_tripdata",
     "HIGH_VOLUME_FOR_HIRE": "fhvhv_tripdata",
 }
 
@@ -38,12 +38,10 @@ FILE_PREFIX = {
 # load_trips renames them to pickup_at / dropoff_at.
 PICKUP_COL = {
     "YELLOW": "tpep_pickup_datetime",
-    "GREEN": "lpep_pickup_datetime",
     "HIGH_VOLUME_FOR_HIRE": "pickup_datetime",
 }
 DROPOFF_COL = {
     "YELLOW": "tpep_dropoff_datetime",
-    "GREEN": "lpep_dropoff_datetime",
     "HIGH_VOLUME_FOR_HIRE": "dropoff_datetime",
 }
 
@@ -66,11 +64,21 @@ def build_tlc_urls(taxi_type: TaxiType, years: Sequence[int], months: Sequence[i
 
 
 def get_file(url: str) -> Path:
-    """Download a monthly file once, then reuse the local copy."""
+    """Download a monthly file once, then reuse the local copy.
+
+    The download goes to a temporary name first and is renamed only when it has
+    finished, so a broken download never looks like a complete file.
+    """
     path = DATA_DIR / url.rsplit("/", 1)[-1]
     if not path.exists():
         DATA_DIR.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(url, path)
+        tmp = path.with_suffix(".tmp")
+        try:
+            urllib.request.urlretrieve(url, tmp)
+            tmp.rename(path)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
     return path
 
 
@@ -109,22 +117,51 @@ def build_sample(taxi_type: TaxiType, years, months, pct: int = 5, seed: int = 4
             print(f"skipped {y}-{m:02d}: {e}")
 
 
+def month_path(taxi_type: TaxiType, y: int, m: int, source="sample", pct=5, seed=42) -> Path:
+    """Where one month's file is (or would be) on disk."""
+    if source == "raw":
+        return DATA_DIR / f"{FILE_PREFIX[taxi_type]}_{y}-{m:02d}.parquet"
+    return sample_path(taxi_type, y, m, pct, seed)
+
+
+def missing_months(taxi_type: TaxiType, years, months, source="sample", pct=5, seed=42) -> list[str]:
+    """The requested months that have no file on disk, as 'YYYY-MM'."""
+    return [f"{y}-{m:02d}" for y, m, _ in build_tlc_urls(taxi_type, years, months)
+            if not month_path(taxi_type, y, m, source, pct, seed).exists()]
+
+
+def _scan_month(taxi_type: TaxiType, y: int, m: int, source="sample", pct=5, seed=42) -> pl.LazyFrame:
+    path = month_path(taxi_type, y, m, source, pct, seed)
+    return pl.scan_parquet(path).rename({PICKUP_COL[taxi_type]: "pickup_at", DROPOFF_COL[taxi_type]: "dropoff_at"})
+
+
 def load_trips(taxi_type: TaxiType, years, months, columns=None,
-               source="sample", pct=5, seed=42) -> pl.LazyFrame:
+               source="sample", pct=5, seed=42, allow_missing=False) -> pl.LazyFrame:
     """All trips for the given months as one LazyFrame.
 
-    source="sample" reads the 5% samples, source="raw" the full monthly files.
-    Months with no file are skipped.
+    source="sample" reads the 5% samples, source="raw" the full monthly files
+    (downloading any that aren't on disk yet).
+    If a requested month has no file, this stops with an error rather than quietly
+    leaving the month out. Pass allow_missing=True to skip missing months on purpose.
     """
+    if source == "raw":
+        for _, _, url in build_tlc_urls(taxi_type, years, months):
+            get_file(url)
+
+    missing = missing_months(taxi_type, years, months, source, pct, seed)
+    if missing and not allow_missing:
+        raise FileNotFoundError(
+            f"No {source} file for {taxi_type} {', '.join(missing)}. "
+            f"Build it with build_sample(), or pass allow_missing=True to leave these months out."
+        )
+
     frames = []
-    for y, m, url in build_tlc_urls(taxi_type, years, months):
-        path = get_file(url) if source == "raw" else sample_path(taxi_type, y, m, pct, seed)
-        if not path.exists():
+    for y, m, _ in build_tlc_urls(taxi_type, years, months):
+        if f"{y}-{m:02d}" in missing:
             continue
 
         lf = (
-            pl.scan_parquet(path)
-            .rename({PICKUP_COL[taxi_type]: "pickup_at", DROPOFF_COL[taxi_type]: "dropoff_at"})
+            _scan_month(taxi_type, y, m, source, pct, seed)
             # each file has a few stray rows dated in other months
             .filter((pl.col("pickup_at").dt.year() == y) & (pl.col("pickup_at").dt.month() == m))
         )
@@ -140,7 +177,66 @@ def load_trips(taxi_type: TaxiType, years, months, columns=None,
 
 
 # ---------------------------------------------------------------------------
-# 2. Taxi zones
+# 2. Data quality report
+# ---------------------------------------------------------------------------
+
+def _quality_checks(taxi_type: TaxiType) -> dict:
+    """Problems to count in each month's file, by taxi type."""
+    pickup, dropoff = pl.col("pickup_at"), pl.col("dropoff_at")
+    checks = {"dropoff_not_after_pickup": (dropoff <= pickup).sum()}
+    if taxi_type == "HIGH_VOLUME_FOR_HIRE":
+        request, on_scene = pl.col("request_datetime"), pl.col("on_scene_datetime")
+        checks.update(
+            request_after_pickup=(request > pickup).sum(),
+            request_after_driver_arrives=(request > on_scene).sum(),
+            driver_arrives_after_pickup=(on_scene > pickup).sum(),
+            missing_driver_arrival=on_scene.is_null().sum(),
+            missing_fare=pl.col("base_passenger_fare").is_null().sum(),
+            missing_driver_pay=pl.col("driver_pay").is_null().sum(),
+        )
+    else:
+        checks.update(
+            missing_fare=pl.col("fare_amount").is_null().sum(),
+            missing_total=pl.col("total_amount").is_null().sum(),
+        )
+    return checks
+
+
+def data_quality_report(taxi_type: TaxiType, years, months, rules: dict,
+                        source="sample", pct=5, seed=42) -> pl.DataFrame:
+    """One row per expected month: is the file there, how many trips it has,
+    what looks wrong in it, and how many trips the cleaning rules remove.
+
+    A month with no file shows up as 'missing' rather than being left out.
+    """
+    rows = []
+    for y, m, _ in build_tlc_urls(taxi_type, years, months):
+        row = {"month": f"{y}-{m:02d}"}
+        if not month_path(taxi_type, y, m, source, pct, seed).exists():
+            rows.append({**row, "file": "missing"})
+            continue
+
+        lf = _scan_month(taxi_type, y, m, source, pct, seed)
+        in_month = (pl.col("pickup_at").dt.year() == y) & (pl.col("pickup_at").dt.month() == m)
+        keep = pl.all_horizontal([rule.fill_null(False) for rule in rules.values()])
+        renamed = {PICKUP_COL[taxi_type]: "pickup_at", DROPOFF_COL[taxi_type]: "dropoff_at"}
+        trip_key = [renamed.get(column, column) for column in SAMPLE_KEY[taxi_type]]
+        counts = lf.select(
+            rows_in_file=pl.len(),
+            rows_from_other_months=(~in_month).sum(),
+            duplicate_trips=pl.len() - pl.struct(trip_key).n_unique(),
+            **_quality_checks(taxi_type),
+            kept_after_cleaning=(in_month & keep).sum(),
+        ).collect().row(0, named=True)
+        removed = counts["rows_in_file"] - counts["kept_after_cleaning"]
+        rows.append({**row, "file": "ok", **counts,
+                     "removed_pct": round(removed / counts["rows_in_file"] * 100, 2)})
+
+    return pl.DataFrame(rows, infer_schema_length=None)
+
+
+# ---------------------------------------------------------------------------
+# 3. Taxi zones
 # ---------------------------------------------------------------------------
 
 @cache  # read the file only once per session
@@ -165,7 +261,7 @@ def add_zones(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 
 # ---------------------------------------------------------------------------
-# 3. Cleaning rules
+# 4. Cleaning rules
 #
 # Each rule set is a dict of {label: condition}. A trip is kept only if it
 # passes every condition. cleaning_report shows how many trips each rule drops.
@@ -196,11 +292,17 @@ HVFHV_RULES = {
     "dropoff after pickup": pl.col("dropoff_at") > pl.col("pickup_at"),
 }
 
-# For price comparisons, leave out Access-A-Ride and shared trips, which are priced differently.
+# For price comparisons, leave out Access-A-Ride and shared trips, which are priced differently,
+# and trips whose times are out of order (they would give negative waits).
 HVFHV_PRICING_RULES = {
     **HVFHV_RULES,
     "not Access-A-Ride trips": pl.col("access_a_ride_flag") == "N",
     "not shared": (pl.col("shared_match_flag") == "N") & (pl.col("shared_request_flag") == "N"),
+    "request before pickup": pl.col("request_datetime") <= pl.col("pickup_at"),
+    # the driver's arrival time is blank for some Lyft trips; only check it when it's there
+    "driver arrives between request and pickup": pl.col("on_scene_datetime").is_null()
+        | pl.col("on_scene_datetime").is_between(pl.col("request_datetime"), pl.col("pickup_at")),
+    "driver pay recorded": pl.col("driver_pay").is_not_null(),
 }
 
 # Extra rules for grouping trips into types.
@@ -238,7 +340,7 @@ def cleaning_report(lf: pl.LazyFrame, rules: dict = CLEANING_RULES, by=None) -> 
 
 
 # ---------------------------------------------------------------------------
-# 4. Exploring demand
+# 5. Exploring demand
 # ---------------------------------------------------------------------------
 
 MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
