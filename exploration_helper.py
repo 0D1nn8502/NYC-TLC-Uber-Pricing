@@ -264,7 +264,7 @@ def add_zones(lf: pl.LazyFrame) -> pl.LazyFrame:
 # 4. Cleaning rules
 #
 # Each rule set is a dict of {label: condition}. A trip is kept only if it
-# passes every condition. cleaning_report shows how many trips each rule drops.
+# passes every condition. cleaning_report : shows how many trips each rule drops.
 # ---------------------------------------------------------------------------
 
 def _speed_mph():
